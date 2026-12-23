@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-15, macos-15-intel, windows-2022]
-        node: [22, 24, 25, 26]
+        node: ${{ inputs.fork_release_tag && fromJSON('[24]') || fromJSON('[22, 24, 25, 26]') }}
     name: Testing Node ${{ matrix.node }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -58,7 +58,6 @@ jobs:
 
   prebuild:
     if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
-    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +99,6 @@ jobs:
 
   prebuild-alpine:
     if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
-    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -140,7 +138,7 @@ jobs:
 
   publish:
     if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
-    needs: [prebuild, prebuild-alpine]
+    needs: [test, prebuild, prebuild-alpine]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
