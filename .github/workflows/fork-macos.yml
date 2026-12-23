@@ -7,12 +7,17 @@ on:
         description: Fork release to build
         required: true
         type: string
+      cross_arm64:
+        description: Build the macOS ARM64 binary on an Intel runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   prebuild:
+    if: ${{ !inputs.cross_arm64 }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,5 +41,29 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
+          path: build/Release/better_sqlite3.node
+          if-no-files-found: error
+
+
+  cross-arm64:
+    if: ${{ inputs.cross_arm64 }}
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: brew install python-setuptools
+      - run: npm install --ignore-scripts
+      - run: npm exec -- node-gyp rebuild --release --force_build=1 --arch=arm64
+      - name: Verify the binary target
+        run: |
+          test "$(lipo -archs build/Release/better_sqlite3.node)" = arm64
+          vtool -show-build build/Release/better_sqlite3.node
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-arm64
           path: build/Release/better_sqlite3.node
           if-no-files-found: error
