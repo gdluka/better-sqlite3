@@ -132,14 +132,12 @@ jobs:
     needs: [prebuild, prebuild-alpine]
     runs-on: ubuntu-22.04
     permissions:
-      id-token: write
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v8
         with:
           pattern: '*-*'
@@ -151,5 +149,18 @@ jobs:
           for target in linux-x64 linux-arm64 linuxmusl-x64 linuxmusl-arm64 darwin-x64 darwin-arm64 win32-x64 win32-arm64; do
             cp artifacts/$target/*.node "prebuilds/$target.node"
           done
-      - run: npm install -g npm@latest
-      - run: npm publish --provenance
+      - name: Package and upload to the fork release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          export LC_ALL=C
+          [[ "$RELEASE_TAG" =~ ^sqlite-[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir release-package
+          npm pack --ignore-scripts --pack-destination release-package
+          archives=(release-package/*.tgz)
+          [[ ${#archives[@]} -eq 1 && -f "${archives[0]}" ]]
+          asset="better-sqlite3-$RELEASE_TAG.tgz"
+          mv -- "${archives[0]}" "$asset"
+          sha256sum "$asset" > "$asset.sha256"
+          gh release upload "$RELEASE_TAG" "$asset" "$asset.sha256" --repo "$GITHUB_REPOSITORY"
