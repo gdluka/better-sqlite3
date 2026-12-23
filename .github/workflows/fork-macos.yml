@@ -1,0 +1,40 @@
+name: Fork macOS prebuilds
+
+on:
+  workflow_dispatch:
+    inputs:
+      fork_release_tag:
+        description: Fork release to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            target: darwin-arm64
+          - os: macos-26-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: brew install python-setuptools
+      - run: npm install --ignore-scripts
+      - run: npm run build-release
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: build/Release/better_sqlite3.node
+          if-no-files-found: error
