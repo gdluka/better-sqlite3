@@ -7,7 +7,12 @@ on:
     branches: [master]
   release:
     types: [released]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      fork_release_tag:
+        description: Existing fork release to package
+        required: false
+        type: string
 
 jobs:
   test:
@@ -20,6 +25,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag || github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
@@ -50,7 +57,7 @@ jobs:
           node -e "require('./lib/index.js')(':memory:').loadExtension('mod_spatialite').exec('SELECT InitSpatialMetaData();')"
 
   prebuild:
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
     needs: test
     strategy:
       fail-fast: false
@@ -72,6 +79,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag || github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -90,7 +99,7 @@ jobs:
           if-no-files-found: error
 
   prebuild-alpine:
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
     needs: test
     strategy:
       fail-fast: false
@@ -106,6 +115,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag || github.ref }}
       - uses: docker/setup-qemu-action@v4
       - name: Build in Alpine
         run: |
@@ -128,13 +139,15 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ github.event_name == 'release' || inputs.fork_release_tag != '' }}
     needs: [prebuild, prebuild-alpine]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.fork_release_tag || github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -152,7 +165,7 @@ jobs:
       - name: Package and upload to the fork release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ inputs.fork_release_tag || github.event.release.tag_name }}
         run: |
           export LC_ALL=C
           [[ "$RELEASE_TAG" =~ ^sqlite-[0-9]+\.[0-9]+\.[0-9]+$ ]]
